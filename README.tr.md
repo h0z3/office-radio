@@ -1,4 +1,20 @@
-# office-radio
+<p align="center">
+  <img src="docs/banner.jpg" alt="office-radio — radyo yayını gibi hissettiren ortak ofis müzik kutusu" width="100%">
+</p>
+
+<p align="center">
+  <a href="LICENSE"><img alt="MIT lisansı" src="https://img.shields.io/badge/lisans-MIT-ec4e30?style=flat-square"></a>
+  <img alt="Node.js 20+" src="https://img.shields.io/badge/node-%E2%89%A5%2020-5cc48a?style=flat-square&logo=node.js&logoColor=white">
+  <img alt="Sıfır npm bağımlılığı" src="https://img.shields.io/badge/npm%20ba%C4%9F%C4%B1ml%C4%B1l%C4%B1%C4%9F%C4%B1-0-e6b04a?style=flat-square">
+  <img alt="Windows, macOS, Linux" src="https://img.shields.io/badge/%C3%A7al%C4%B1%C5%9F%C4%B1r-Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-7a3cff?style=flat-square">
+</p>
+
+<p align="center">
+  <b><a href="#özellikler">Özellikler</a></b> ·
+  <b><a href="#hızlı-başlangıç">Hızlı başlangıç</a></b> ·
+  <b><a href="#ayarlar">Ayarlar</a></b> ·
+  <b><a href="README.md">English</a></b>
+</p>
 
 **Radyo yayını gibi hissettiren ortak bir ofis müzik kutusu.**
 Yerel ağdaki herkes YouTube / YouTube Music linki ekler (ya da sadece şarkı adını yazar),
@@ -7,9 +23,9 @@ jingle'lar, yumuşak geçişler, 3B plak rafı ve küçük bir yayıncı masası
 
 Hesap yok, bulut yok, npm bağımlılığı yok: Node.js + [yt-dlp](https://github.com/yt-dlp/yt-dlp) + [ffmpeg](https://ffmpeg.org).
 
-[English README →](README.md)
-
-![Türkçe arayüz](docs/screenshot-listener-tr.jpg)
+<p align="center">
+  <img src="docs/demo.gif" alt="Plak rafında gezinme; arka plandaki ışıklar müziğe göre hareket ediyor" width="100%">
+</p>
 
 ## Neden
 
@@ -34,6 +50,22 @@ yani biri on beş şarkı eklese de sıra kilitlenmez.
 - Anons için müziği kısan Konuş düğmesi
 - Boşta mix: kimse istek atmadığında uzun mix'ler döner; istek gelince mix kısılır, sonra kaldığı yerden sürer
 - Ölü hava bekçisi, ayarlar, yt-dlp güncelleme
+
+## Ekran görüntüleri
+
+<table>
+  <tr>
+    <td width="66%"><img src="docs/screenshot-listener-tr.jpg" alt="Dinleyici sayfası"><br><sub><b>Dinleyici sayfası</b> — plak rafı, çalma saatli sıra, günün DJ'leri ve paylaşım kutusu</sub></td>
+    <td rowspan="2" width="34%"><img src="docs/screenshot-mobile.jpg" alt="Telefonda dinleyici sayfası"><br><sub><b>Telefonda</b> — tek sütun, aynı özellikler</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshot-search.jpg" alt="Arama sonuçları"><br><sub><b>Arama</b> — link yoksa şarkı adını yaz, sonuçtan seç</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshot-player.jpg" alt="Çalar sayfası"><br><sub><b>Çalar sayfası</b> — kartuş duvarı (1–9 tuşları), Konuş, sıradaki jingle, ayarlar</sub></td>
+    <td><img src="docs/screenshot-gate.jpg" alt="İsim ekranı"><br><sub><b>Giriş</b> — sadece bir isim yeterli</sub></td>
+  </tr>
+</table>
 
 ## Gerekenler
 
@@ -68,6 +100,11 @@ güvenlik duvarında portu **yalnız yerel ağa** açar ve masaüstüne kısayol
   `localhost`'a güvenir.
 - YouTube'dan indirmek YouTube'un kullanım şartlarıyla çelişebilir; kullanım sorumluluğu sana ait.
 - İş yerinde müzik yayını için ülkendeki telif kuruluşlarından lisans gerekebilir (Türkiye'de MESAM/MSG).
+
+## Emeği geçenler
+
+Ekran görüntülerindeki kapaklar [Blender Foundation açık filmlerinden](https://studio.blender.org/films/)
+alındı (Creative Commons Attribution, © Blender Foundation).
 
 ## Lisans
 

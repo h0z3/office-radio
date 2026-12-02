@@ -1,15 +1,32 @@
-# office-radio
+<p align="center">
+  <img src="docs/banner.jpg" alt="office-radio — a shared office jukebox that feels like a radio station" width="100%">
+</p>
 
-**A shared office jukebox that feels like a radio station.**
+<p align="center">
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-ec4e30?style=flat-square"></a>
+  <img alt="Node.js 20+" src="https://img.shields.io/badge/node-%E2%89%A5%2020-5cc48a?style=flat-square&logo=node.js&logoColor=white">
+  <img alt="Zero npm dependencies" src="https://img.shields.io/badge/npm%20dependencies-0-e6b04a?style=flat-square">
+  <img alt="Windows, macOS, Linux" src="https://img.shields.io/badge/runs%20on-Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-7a3cff?style=flat-square">
+  <img alt="English and Turkish" src="https://img.shields.io/badge/UI-English%20%C2%B7%20T%C3%BCrk%C3%A7e-1f8a9e?style=flat-square">
+</p>
+
+<p align="center">
+  <b><a href="#features">Features</a></b> ·
+  <b><a href="#quick-start">Quick start</a></b> ·
+  <b><a href="#configuration">Configuration</a></b> ·
+  <b><a href="#how-it-works">How it works</a></b> ·
+  <b><a href="README.tr.md">Türkçe</a></b>
+</p>
+
 Everyone on the local network adds YouTube / YouTube Music links (or just types a song name),
 songs take turns fairly between people, and one computer plays them through its speakers —
 with jingles, crossfades, a 3D record shelf and a little broadcaster console.
 
 No accounts, no cloud, no npm dependencies: Node.js + [yt-dlp](https://github.com/yt-dlp/yt-dlp) + [ffmpeg](https://ffmpeg.org).
 
-[Türkçe README →](README.tr.md)
-
-![Listener page: the record shelf, up next and the share box](docs/screenshot-listener.jpg)
+<p align="center">
+  <img src="docs/demo.gif" alt="Browsing the record shelf while the light show follows the music" width="100%">
+</p>
 
 ## Why
 
@@ -35,7 +52,21 @@ longest ago always goes next, so adding fifteen songs does not block the queue.
 - Idle mixes: long mixes loop while nobody requests anything; a request fades the mix out, and it resumes where it stopped
 - Dead-air watchdog, settings, yt-dlp self-update
 
-![Player page: carts, controls and settings](docs/screenshot-player.jpg)
+## Screenshots
+
+<table>
+  <tr>
+    <td width="66%"><img src="docs/screenshot-listener.jpg" alt="Listener page"><br><sub><b>Listener page</b> — the shelf, up next with play times, today's DJs and the share box</sub></td>
+    <td rowspan="2" width="34%"><img src="docs/screenshot-mobile.jpg" alt="Listener page on a phone"><br><sub><b>On a phone</b> — one column, same features</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshot-search.jpg" alt="Search results"><br><sub><b>Search</b> — no link? Type a song name and pick a result</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshot-player.jpg" alt="Player page"><br><sub><b>Player page</b> — cart wall (keys 1–9), talk-over, jingle next, settings</sub></td>
+    <td><img src="docs/screenshot-gate.jpg" alt="Name prompt"><br><sub><b>Tune in</b> — a name is all it takes</sub></td>
+  </tr>
+</table>
 
 ## Requirements
 
