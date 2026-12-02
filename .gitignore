@@ -1,0 +1,16 @@
+# downloaded tools (yt-dlp / ffmpeg / node) — fetched by `npm run setup` or installed by you
+bin/
+# runtime data: queue, history, audio cache
+data/
+# your own jingles stay local
+jingles/*
+!jingles/README.md
+# local settings
+config.json
+node_modules/
+*.log
+.DS_Store
+Thumbs.db
+
+# local tooling
+.claude/

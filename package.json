@@ -1,0 +1,20 @@
+{
+  "name": "office-radio",
+  "version": "1.0.0",
+  "description": "A shared office jukebox that feels like a radio station: fair round-robin queue from YouTube links, jingles, crossfades, a 3D record shelf and a broadcaster console. No dependencies.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "setup": "node scripts/setup.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": ["radio", "jukebox", "office", "youtube", "yt-dlp", "music", "queue", "jingle", "lan"],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/h0z3/office-radio.git"
+  }
+}

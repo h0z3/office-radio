@@ -1,0 +1,275 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>office-radio</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body data-page="listener">
+<div class="backdrop" id="backdrop"></div>
+<canvas class="viz" id="viz"></canvas>
+<div class="vignette"></div>
+
+<div class="app" id="app" hidden>
+  <header class="top">
+    <div class="brand"></div>
+    <span class="onair" id="onair">ON AIR</span>
+    <div class="station" id="station" data-i18n-title="stationTitle"></div>
+    <span class="spacer"></span>
+    <button class="me" id="vizBtn" data-i18n-title="lightsTitle"></button>
+    <button class="me" id="langBtn"></button>
+    <button class="me" id="meBtn" data-i18n-title="changeName"></button>
+  </header>
+
+  <div class="layout">
+    <section class="stage-wrap"><div id="stage"></div></section>
+
+    <aside class="side">
+      <nav class="tabs">
+        <button class="on" data-tab="queue"><span data-i18n="tabQueue"></span><span id="qCount"></span></button>
+        <button data-tab="hist" data-i18n="tabHistory"></button>
+      </nav>
+      <div class="pane" id="paneQueue">
+        <div class="hint" id="hint"></div>
+        <ol class="list" id="upcoming"></ol>
+        <ol class="list" id="failed"></ol>
+      </div>
+      <div class="pane" id="paneHist" hidden>
+        <ol class="list" id="history"></ol>
+      </div>
+      <div class="pane-foot" id="todayBox" hidden>
+        <div class="sub" style="margin:0 0 8px" data-i18n="todayDjs"></div>
+        <div class="djs" id="today"></div>
+      </div>
+    </aside>
+  </div>
+
+  <footer class="dock" id="dock">
+    <div class="share-wrap">
+      <div class="results" id="results" hidden></div>
+      <form class="share" id="addForm">
+        <span class="ic">♪</span>
+        <input type="text" id="url" data-i18n-ph="sharePlaceholder" autocomplete="off" enterkeyhint="search">
+        <button class="btn primary" id="addBtn" data-i18n="share"></button>
+      </form>
+    </div>
+  </footer>
+</div>
+
+<div class="gate" id="gate">
+  <div class="gate-bg" id="gateBg"></div>
+  <form id="nameForm">
+    <div class="gate-top"><span class="brand"></span><span class="onair" id="gateAir">ON AIR</span></div>
+    <div class="gate-now" id="gateNow"></div>
+    <h3 id="gateTitle"></h3>
+    <p data-i18n="gateText"></p>
+    <input type="text" id="nameInput" maxlength="24" data-i18n-ph="yourName" autocomplete="off" required>
+    <button class="btn primary" data-i18n="enterRadio"></button>
+  </form>
+</div>
+
+<script src="/static/i18n.js"></script>
+<script src="/static/common.js"></script>
+<script src="/static/stage.js"></script>
+<script src="/static/viz.js"></script>
+<script>
+let me = localStorage.getItem('radio-name') || '';
+let S = null;
+applyI18n();
+langSwitch();
+
+// The page does not open until a name is given. A remembered name is prefilled; Enter is enough.
+function askName() {
+  $('#gate').hidden = false;
+  $('#app').hidden = true;
+  $('#nameInput').value = me;
+  $('#gateTitle').textContent = me ? t('welcomeBack') : t('welcome');
+  setTimeout(() => { $('#nameInput').focus(); $('#nameInput').select(); }, 0);
+}
+$('#nameForm').onsubmit = e => {
+  e.preventDefault();
+  const v = $('#nameInput').value.trim().slice(0, 24);
+  if (!v) return;
+  me = v; localStorage.setItem('radio-name', v);
+  $('#gate').hidden = true; $('#app').hidden = false; render();
+  setTimeout(() => $('#url').focus(), 50);
+};
+$('#meBtn').onclick = askName;
+askName();
+
+// side panel tabs
+for (const b of document.querySelectorAll('.tabs button')) {
+  b.onclick = () => {
+    document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b));
+    $('#paneQueue').hidden = b.dataset.tab !== 'queue';
+    $('#paneHist').hidden = b.dataset.tab !== 'hist';
+  };
+}
+
+const isLink = s => /^https?:\/\//i.test(s.trim());
+
+// url: a link to read, or a search result ({ vid, title, duration }) to add directly
+async function addUrl(url) {
+  const pick = typeof url === 'object' ? url : null;
+  url = pick ? '' : (url || '').trim();
+  if (!url && !pick) return;
+  if (!me) return askName();
+  busyBtn(true);
+  try {
+    const r = await api('/api/add', pick ? { ...pick, user: me } : { url, user: me });
+    $('#url').value = '';
+    hideResults();
+    if (r.added) toast(t(r.added === 1 ? 'addedOne' : 'addedMany', { n: r.added }) + (r.note ? ' (' + r.note + ')' : ''), 'ok');
+    else toast(t('notAdded', { why: r.note || '?' }), 'err');
+    refresh();
+  } catch (err) { toast(err.message, 'err'); }
+  busyBtn(false);
+}
+function busyBtn(on, label) {
+  $('#addBtn').disabled = on;
+  $('#addBtn').textContent = on ? (label || t('reading')) : t('share');
+}
+
+// ------------------------------------------------ search by name
+function hideResults() { $('#results').hidden = true; $('#results').innerHTML = ''; }
+async function searchSongs(q) {
+  busyBtn(true, t('searching'));
+  try {
+    const r = await api('/api/search', { q });
+    const box = $('#results');
+    box.innerHTML = '';
+    if (!r.results.length) box.append(el('div', { class: 'empty' }, t('noResults')));
+    for (const x of r.results) {
+      const st = splitTitle(x.title);
+      box.append(el('button', { class: 'res', type: 'button', onclick: () => addUrl({ vid: x.vid, title: x.title, duration: x.duration }) },
+        el('span', { class: 'thumb' }, el('img', { src: thumb(x.vid), alt: '', loading: 'lazy' })),
+        el('span', { class: 't' }, el('span', { class: 'a' }, st.title), el('span', { class: 'b' }, [st.artist || x.channel, fmt(x.duration)].filter(Boolean).join(' · '))),
+        el('span', { class: 'plus' }, '+')));
+    }
+    box.append(el('div', { class: 'res-foot' }, t('searchHint')));
+    box.hidden = false;
+  } catch (err) { toast(err.message, 'err'); }
+  busyBtn(false);
+}
+
+$('#addForm').onsubmit = e => {
+  e.preventDefault();
+  const v = $('#url').value.trim();
+  if (!v) return;
+  if (isLink(v)) addUrl(v); else searchSongs(v);
+};
+$('#url').addEventListener('keydown', e => { if (e.key === 'Escape') hideResults(); });
+document.addEventListener('click', e => { if (!e.target.closest('.share-wrap')) hideResults(); });
+// Pasting a YouTube link adds it right away
+$('#url').addEventListener('paste', e => {
+  const v = (e.clipboardData || window.clipboardData).getData('text').trim();
+  if (/^https?:\/\/(www\.|m\.|music\.)?(youtube\.com|youtu\.be)\//i.test(v)) { e.preventDefault(); $('#url').value = v; addUrl(v); }
+});
+// Drag and drop a link
+const form = $('#addForm');
+document.addEventListener('dragover', e => { e.preventDefault(); form.classList.add('drag'); });
+document.addEventListener('dragleave', e => { if (!e.relatedTarget) form.classList.remove('drag'); });
+document.addEventListener('drop', e => {
+  e.preventDefault(); form.classList.remove('drag');
+  const u = e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain');
+  if (u) { $('#url').value = u.split('\n')[0]; addUrl($('#url').value); }
+});
+
+async function removeItem(id) {
+  try { await api('/api/remove', { id, user: me }); refresh(); } catch (err) { toast(err.message, 'err'); }
+}
+async function voteSkip() {
+  try {
+    const r = await api('/api/vote-skip', { user: me });
+    toast(r.skipped ? t('skipping') : t('voteTaken'), 'ok'); refresh();
+  } catch (err) { toast(err.message, 'err'); }
+}
+
+const updateStage = createStage($('#stage'), {
+  onSkip: voteSkip, getMe: () => me, onRemove: removeItem, onReadd: vid => addUrl('https://youtu.be/' + vid),
+  dock: $('#dock'), backdrop: $('#backdrop'),
+});
+const viz = createViz($('#viz'), $('#vizBtn'));
+
+function render() {
+  if (!S) return;
+  adoptServerLang(S);
+  viz.update(S);
+  renderStation(S);
+  renderGate();
+  $('#meBtn').innerHTML = '';
+  $('#meBtn').append(avatar(me || '?'), me || t('yourName'));
+  $('#onair').classList.toggle('live', !!(S.now && !S.now.paused && S.playerOnline));
+  updateStage(S);
+
+  // up next
+  const plan = schedule(S);
+  const up = $('#upcoming');
+  up.innerHTML = '';
+  $('#qCount').textContent = S.upcoming.length ? S.upcoming.length : '';
+  if (!S.upcoming.length) up.append(el('li', { class: 'empty' }, el('b', {}, t('queueEmpty')), t('queueEmptyHint')));
+  for (const p of plan) {
+    if (p.jingle) { up.append(jingleRow(p.at)); continue; }
+    const mine = p.q.user === me;
+    up.append(songRow(p.q, {
+      time: clock(p.at), mine,
+      actions: mine ? [el('button', { class: 'icon del act', title: t('removeFromQueue'), onclick: () => removeItem(p.q.id) }, '✕')] : [],
+    }));
+  }
+  const myNext = plan.find(p => p.q && p.q.user === me);
+  const myCount = S.upcoming.filter(q => q.user === me).length;
+  $('#hint').innerHTML = '';
+  if (myNext) $('#hint').append(t('yourNextA'), el('b', {}, '~' + clock(myNext.at)), t('yourNextB', { n: myCount }));
+  $('#hint').hidden = !myNext;
+
+  const f = $('#failed');
+  f.innerHTML = '';
+  for (const q of S.failed.filter(q => q.user === me)) {
+    f.append(el('li', { class: 'row' }, el('span', { class: 'time' }, '!'),
+      el('div', { class: 't' }, el('div', { class: 'a' }, q.title), el('div', { class: 'b' }, t('downloadFailed'))),
+      el('span', { class: 'chip err', title: q.error || '' }, t('error', { n: '' }).trim()),
+      el('button', { class: 'icon del', title: t('remove'), onclick: () => removeItem(q.id) }, '✕')));
+  }
+
+  // played
+  const h = $('#history');
+  h.innerHTML = '';
+  if (!S.history.length) h.append(el('li', { class: 'empty' }, t('nothingPlayed')));
+  for (const x of S.history.slice(0, 20)) {
+    h.append(songRow(x, {
+      extra: ago(x.playedAt),
+      actions: x.vid ? [el('button', { class: 'icon act', title: t('addAgain'), onclick: () => addUrl('https://youtu.be/' + x.vid) }, '↻')] : [],
+    }));
+  }
+
+  // today's DJs
+  $('#todayBox').hidden = !S.today.length;
+  const td = $('#today');
+  td.innerHTML = '';
+  for (const [name, c] of S.today) td.append(el('span', {}, avatar(name), name, el('b', {}, String(c))));
+}
+
+// Show what is playing on the entry screen
+function renderGate() {
+  if ($('#gate').hidden) return;
+  const n = S.now;
+  $('#gateAir').classList.toggle('live', !!(n && !n.paused && S.playerOnline));
+  $('#gateBg').style.backgroundImage = n && n.vid ? `url(${thumb(n.vid, true)})` : 'none';
+  const g = $('#gateNow');
+  g.innerHTML = '';
+  if (n && n.kind !== 'jingle') {
+    const st = splitTitle(n.title);
+    g.append(el('div', { class: 'gn-cover' }, n.vid ? el('img', { src: thumb(n.vid, true), alt: '' }) : null),
+      el('div', {}, el('small', {}, t('nowPlaying')), el('b', {}, st.title), el('span', {}, st.artist)));
+  }
+}
+
+async function refresh() {
+  try { S = await getState(); render(); } catch { /* server unreachable */ }
+}
+refresh();
+setInterval(refresh, 2000);
+</script>
+</body>
+</html>

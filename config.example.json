@@ -1,0 +1,8 @@
+{
+  "stationName": "Office Radio",
+  "language": "auto",
+  "port": 3240,
+  "dataDir": "data",
+  "jinglesDir": "jingles",
+  "cacheKeep": 400
+}

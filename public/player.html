@@ -1,0 +1,427 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>office-radio</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body data-page="player">
+<div class="backdrop" id="backdrop"></div>
+<canvas class="viz" id="viz"></canvas>
+<div class="vignette"></div>
+
+<div class="app">
+  <header class="top">
+    <div class="brand"></div>
+    <span class="onair" id="onair">ON AIR</span>
+    <div class="station" id="station" data-i18n-title="stationTitle"></div>
+    <span class="spacer"></span>
+    <button class="me" id="vizBtn" data-i18n-title="lightsTitle"></button>
+    <button class="me" id="langBtn"></button>
+    <span class="small" data-i18n="playerKeepOpen"></span>
+  </header>
+
+  <div class="layout">
+    <section class="stage-wrap"><div id="stage"></div></section>
+
+    <aside class="side">
+      <nav class="tabs">
+        <button class="on" data-tab="cart" data-i18n="tabCarts"></button>
+        <button data-tab="queue"><span data-i18n="tabQueue"></span><span id="qCount"></span></button>
+        <button data-tab="mix"><span data-i18n="tabMixes"></span><span id="mCount"></span></button>
+        <button data-tab="set" data-i18n="tabSettings"></button>
+      </nav>
+
+      <div class="pane" id="paneCart">
+        <div class="hint" data-i18n-html="cartHint"></div>
+        <div class="carts" id="carts"></div>
+        <div class="hint"><button class="btn" id="cartStop">■ <span data-i18n="cartStop"></span></button></div>
+        <div class="sub" data-i18n="upNext"></div>
+        <div class="hint" id="nextUp">—</div>
+      </div>
+
+      <div class="pane" id="paneQueue" hidden>
+        <ol class="list" id="upcoming"></ol>
+        <div class="hint" id="failedRow" hidden>
+          <span class="chip err" id="failedTxt"></span>
+          <button class="btn" id="retryBtn" data-i18n="retry"></button>
+          <button class="btn" id="clearBtn" data-i18n="clear"></button>
+        </div>
+      </div>
+
+      <div class="pane" id="paneMix" hidden>
+        <div class="hint" data-i18n="mixHint"></div>
+        <form class="inline-add" id="idleForm">
+          <input type="text" id="idleUrl" data-i18n-ph="mixPlaceholder" autocomplete="off">
+          <button class="btn primary" id="idleBtn" data-i18n="add"></button>
+        </form>
+        <ol class="list" id="idleList"></ol>
+        <div class="hint" id="idleErr" hidden><button class="btn" id="idleRetry" data-i18n="retryFailed"></button></div>
+      </div>
+
+      <div class="pane" id="paneSet" hidden>
+        <div class="sub" data-i18n="shareLink"></div>
+        <div class="links" id="links"></div>
+        <div class="hint" data-i18n="firewallHint"></div>
+
+        <div class="sub" data-i18n="broadcast"></div>
+        <form class="form" id="settings">
+          <label><span data-i18n="setCrossfade"></span><input type="number" name="crossfade" min="0" max="10"></label>
+          <label class="check"><input type="checkbox" name="sweepIntro"> <span data-i18n="setSweep"></span></label>
+          <label class="check"><input type="checkbox" name="hourlyId"> <span data-i18n="setHourly"></span></label>
+          <label><span data-i18n="setJingleEvery"></span><input type="number" name="jingleEvery" min="0" max="50"></label>
+          <label><span data-i18n="setSkipVotes"></span><input type="number" name="skipVotes" min="1" max="50"></label>
+          <label><span data-i18n="setMaxPerUser"></span><input type="number" name="maxPerUser" min="1" max="200"></label>
+          <label><span data-i18n="setMaxMinutes"></span><input type="number" name="maxMinutes" min="1" max="180"></label>
+          <label class="check"><input type="checkbox" name="idleInterrupt"> <span data-i18n="setIdleInterrupt"></span></label>
+          <label class="check"><input type="checkbox" name="idleShuffle"> <span data-i18n="setIdleShuffle"></span></label>
+          <div><button class="btn primary" data-i18n="save"></button></div>
+        </form>
+
+        <div class="sub" data-i18n="jingles"></div>
+        <div class="jlist" id="jingles"></div>
+        <div class="hint"><span data-i18n-html="jingleFolderHint"></span> <button class="btn" id="rescanBtn" data-i18n="rescan"></button></div>
+
+        <div class="sub" data-i18n="maintenance"></div>
+        <div class="hint"><span data-i18n="ytdlpHint"></span> <button class="btn" id="updBtn" data-i18n="updateYtdlp"></button></div>
+      </div>
+    </aside>
+  </div>
+
+  <footer class="dock" id="dock">
+    <div class="controls">
+      <button class="btn" id="pauseBtn">❚❚</button>
+      <button class="btn" id="skipBtn" data-i18n-title="skip">⏭</button>
+      <button class="btn" id="jingleBtn" data-i18n-title="jingleNextTitle">♪ <span data-i18n="jingleNext"></span></button>
+      <button class="btn" id="talkBtn" data-i18n-title="talkTitle">🎙 <span data-i18n="talk"></span></button>
+      <div class="vol"><span data-i18n="volume"></span> <input type="range" id="vol" min="0" max="100"><b id="volTxt"></b></div>
+    </div>
+  </footer>
+</div>
+
+<div class="start-over" id="startBox">
+  <div>
+    <button class="btn primary" id="startBtn">▶ <span data-i18n="startBroadcast"></span></button>
+    <p data-i18n="startHint"></p>
+  </div>
+</div>
+
+<script src="/static/i18n.js"></script>
+<script src="/static/common.js"></script>
+<script src="/static/stage.js"></script>
+<script src="/static/viz.js"></script>
+<script>
+// ================= playout engine: two decks (for crossfades) + a cart deck =================
+applyI18n();
+langSwitch();
+const decks = [new Audio(), new Audio()];
+decks.forEach(d => { d.preload = 'auto'; d._g = 0; d._t = 0; d._rate = 0; });
+const cartA = new Audio(); cartA.preload = 'auto';
+let onAir = 0;
+const air = () => decks[onAir];
+let S = null, track = null, busy = false, started = false, settingsLoaded = false, userPaused = false, talk = false, duck = 1;
+
+let vol = Number(localStorage.getItem('radio-volume') ?? 70);
+const applyVol = () => { $('#vol').value = vol; $('#volTxt').textContent = vol; };
+applyVol();
+$('#vol').oninput = e => { vol = +e.target.value; localStorage.setItem('radio-volume', vol); applyVol(); };
+
+// side panel tabs
+for (const b of document.querySelectorAll('.tabs button')) {
+  b.onclick = () => {
+    document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b));
+    $('#paneCart').hidden = b.dataset.tab !== 'cart';
+    $('#paneQueue').hidden = b.dataset.tab !== 'queue';
+    $('#paneMix').hidden = b.dataset.tab !== 'mix';
+    $('#paneSet').hidden = b.dataset.tab !== 'set';
+  };
+}
+
+function ramp(d, to, sec) { d._t = to; d._rate = sec > 0 ? Math.abs(to - d._g) / sec : Infinity; }
+
+// The progress bar reads straight from the deck on air.
+function syncLive() {
+  const d = air();
+  Object.assign(live, { pos: d.currentTime || 0, dur: d._end || (isFinite(d.duration) ? d.duration : 0),
+    at: performance.now(), paused: d.paused, id: track && track.id });
+}
+decks.forEach(d => {
+  d.addEventListener('timeupdate', () => { if (d === air()) syncLive(); });
+  d.addEventListener('play', () => { syncLive(); renderButtons(); });
+  d.addEventListener('pause', () => { syncLive(); renderButtons(); });
+  d.onended = () => { if (d === air() && !busy) next('end'); };
+  d.onerror = () => { if (d === air() && track) { toast(t('fileFailed'), 'err'); setTimeout(() => next('skip'), 800); } };
+});
+
+function playCart(src) {
+  cartA.src = src;
+  cartA.play().catch(e => toast(t('jingleFailed', { e: e.message }), 'err'));
+}
+
+// Every 50 ms: fades, ducking and timing. setInterval on purpose —
+// requestAnimationFrame stops in background tabs.
+let lastTick = performance.now();
+setInterval(() => {
+  const now = performance.now(), dt = Math.min(1, (now - lastTick) / 1000);
+  lastTick = now;
+  for (const d of decks) {
+    if (d._g !== d._t) {
+      const st = d._rate === Infinity ? 1 : d._rate * dt;
+      d._g = d._g < d._t ? Math.min(d._t, d._g + st) : Math.max(d._t, d._g - st);
+    }
+    if (d._g === 0 && d._t === 0 && d._stop && !d.paused) { d.pause(); d._stop = false; }
+  }
+  const target = talk ? 0.18 : (!cartA.paused ? 0.32 : 1);
+  duck += (target - duck) * Math.min(1, dt * (target < duck ? 9 : 2.2));
+  const m = (vol / 100) ** 2;
+  for (const d of decks) d.volume = Math.max(0, Math.min(1, m * d._g * duck));
+  cartA.volume = m;
+  checkTransition();
+  watchdog(now);
+  hourly();
+}, 50);
+
+// Start the transition to the next track as the end approaches.
+function checkTransition() {
+  if (!started || busy || !track || userPaused) return;
+  const d = air();
+  if (d.paused) return;
+  const end = d._end || (isFinite(d.duration) ? d.duration : 0);
+  if (!end) return;
+  const xf = S ? S.settings.crossfade : 0;
+  const lead = track.kind === 'jingle' ? Math.min(xf, 0.6) : xf;
+  if (lead > 0 && end - d.currentTime <= lead) next('xfade');
+  else if (d._end && d.currentTime >= d._end) next('end'); // skip the silent outro
+}
+
+// Dead-air watchdog: no progress for 8 s → move on.
+let lastPos = -1, stallSince = 0;
+function watchdog(now) {
+  if (!started || busy || !track || userPaused) { stallSince = 0; return; }
+  const p = air().currentTime;
+  if (Math.abs(p - lastPos) > 0.01) { lastPos = p; stallSince = now; return; }
+  if (!stallSince) stallSince = now;
+  if (now - stallSince > 8000) { stallSince = 0; toast(t('deadAir'), 'err'); next('skip'); }
+}
+
+// Top-of-the-hour station ID
+let lastHour = -1;
+function hourly() {
+  if (!started || !S || !S.settings.hourlyId || !(S.jingleFiles || []).length || !cartA.paused) return;
+  const d = new Date();
+  if (d.getMinutes() === 0 && d.getSeconds() < 20 && d.getHours() !== lastHour) {
+    lastHour = d.getHours();
+    const j = S.jingleFiles[Math.floor(Math.random() * S.jingleFiles.length)];
+    playCart(j.src);
+    toast(t('hourlyToast', { name: j.name }));
+  }
+}
+
+function load(d, trk) {
+  const st = trk.startAt || trk.cueIn || 0;
+  d.src = trk.src + (st ? '#t=' + st : '');
+  d._end = trk.cueOut || null;
+}
+
+let retryTimer = null;
+// mode: 'end' (natural end), 'xfade' (crossfade), 'skip' (quick fade and skip)
+async function next(mode = 'end') {
+  if (busy) return;
+  busy = true;
+  clearTimeout(retryTimer);
+  try {
+    const old = air();
+    const prevKind = track && track.kind;
+    let trk = (await api('/api/player/next')).track;
+    // A jingle is due: play it from the cart deck over the next song's intro.
+    if (trk && trk.kind === 'jingle' && S && S.settings.sweepIntro) {
+      playCart(trk.src);
+      trk = (await api('/api/player/next')).track;
+    }
+    track = trk;
+    userPaused = false;
+    const xf = S ? S.settings.crossfade : 0;
+    const fade = mode === 'skip' ? 0.9 : mode === 'xfade' ? ((trk && trk.kind === 'jingle') || prevKind === 'jingle' ? Math.min(xf, 1) : xf) : 0;
+    if (!old.paused) { ramp(old, 0, mode === 'end' ? 0.05 : fade); old._stop = true; }
+    if (trk) {
+      const nd = decks[1 - onAir];
+      load(nd, trk);
+      nd._g = fade > 0.05 ? 0 : 1;
+      ramp(nd, 1, fade);
+      onAir = 1 - onAir;
+      if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: trk.title, artist: trk.user });
+      await nd.play().catch(e => toast(t('playFailed', { e: e.message }), 'err'));
+    } else {
+      retryTimer = setTimeout(() => next(), 3000);
+    }
+  } catch (e) {
+    toast(t('serverDown'), 'err');
+    retryTimer = setTimeout(() => next(), 3000);
+  } finally { busy = false; lastPos = -1; syncLive(); refresh(); }
+}
+
+async function report() {
+  if (!started || busy) return;
+  const sent = track && track.id, d = air();
+  try {
+    const r = await api('/api/player/progress', {
+      id: sent, pos: d.currentTime || 0, dur: d._end || (isFinite(d.duration) ? d.duration : 0),
+      paused: d.paused && !!track, volume: vol,
+    });
+    if (busy || !sent || !track || track.id !== sent) return; // the track changed meanwhile
+    if (r.skip) next('skip');
+    else if (r.current !== sent) next(); // the server restarted
+  } catch { /* the server may be restarting */ }
+}
+setInterval(report, 1000);
+
+function renderButtons() {
+  const paused = air().paused && track;
+  $('#pauseBtn').textContent = paused ? '▶' : '❚❚';
+  $('#pauseBtn').title = paused ? t('resume') : t('pause');
+  $('#talkBtn').classList.toggle('primary', talk);
+}
+
+$('#talkBtn').onclick = () => { talk = !talk; renderButtons(); };
+$('#cartStop').onclick = () => cartA.pause();
+document.addEventListener('keydown', e => {
+  if (e.target.matches('input, textarea') || e.ctrlKey || e.metaKey || e.altKey) return;
+  const n = Number(e.key);
+  if (n >= 1 && n <= 9 && S && S.jingleFiles && S.jingleFiles[n - 1]) { playCart(S.jingleFiles[n - 1].src); e.preventDefault(); }
+  if (e.key === 't' || e.key === 'T') { talk = !talk; renderButtons(); }
+});
+
+$('#startBtn').onclick = () => { started = true; $('#startBox').hidden = true; next(); };
+$('#pauseBtn').onclick = () => {
+  if (!track) return;
+  const d = air();
+  if (d.paused) { userPaused = false; d.play(); } else { userPaused = true; d.pause(); }
+};
+$('#skipBtn').onclick = () => next('skip');
+$('#jingleBtn').onclick = async () => { await api('/api/player/jingle-now'); toast(t('jingleQueued'), 'ok'); refresh(); };
+$('#rescanBtn').onclick = async () => { const r = await api('/api/player/rescan'); toast(t('jinglesFound', { n: r.jingles.length }), 'ok'); refresh(); };
+$('#retryBtn').onclick = async () => { await api('/api/player/retry'); refresh(); };
+$('#clearBtn').onclick = async () => { await api('/api/player/clear-failed'); refresh(); };
+$('#updBtn').onclick = async () => {
+  toast(t('updatingYtdlp'));
+  try { const r = await api('/api/player/update-ytdlp'); toast(r.out.split('\n').pop(), 'ok'); } catch (e) { toast(e.message, 'err'); }
+};
+if ('mediaSession' in navigator) navigator.mediaSession.setActionHandler('nexttrack', () => next('skip'));
+
+$('#settings').onsubmit = async e => {
+  e.preventDefault();
+  const f = e.target;
+  const body = {};
+  for (const k of ['jingleEvery', 'skipVotes', 'maxPerUser', 'maxMinutes']) body[k] = f[k].value;
+  body.idleShuffle = f.idleShuffle.checked;
+  body.idleInterrupt = f.idleInterrupt.checked;
+  body.crossfade = f.crossfade.value;
+  body.sweepIntro = f.sweepIntro.checked;
+  body.hourlyId = f.hourlyId.checked;
+  try { await api('/api/settings', body); toast(t('settingsSaved'), 'ok'); refresh(); } catch (err) { toast(err.message, 'err'); }
+};
+
+$('#idleForm').onsubmit = async e => {
+  e.preventDefault();
+  const url = $('#idleUrl').value.trim();
+  if (!url) return;
+  $('#idleBtn').disabled = true;
+  try {
+    const r = await api('/api/player/idle-add', { url });
+    $('#idleUrl').value = '';
+    toast(r.added ? t('mixAdded', { n: r.added }) : t('alreadyListed'), r.added ? 'ok' : '');
+    refresh();
+  } catch (err) { toast(err.message, 'err'); }
+  $('#idleBtn').disabled = false;
+};
+$('#idleRetry').onclick = async () => { await api('/api/player/idle-retry'); refresh(); };
+
+function renderIdle() {
+  const ul = $('#idleList');
+  ul.innerHTML = '';
+  const L = S.idleList || [];
+  $('#mCount').textContent = L.length ? L.length : '';
+  if (!L.length) ul.append(el('li', { class: 'empty' }, el('b', {}, t('noMixes')), t('noMixesHint')));
+  for (const m of L) {
+    const extra = m.playing ? t('playingNow') : m.resumeAt ? t('resumesAt', { t: fmt(m.resumeAt) }) : '';
+    const row = songRow({ ...m, user: '' }, { extra, actions: [
+      el('button', { class: 'icon del act', title: t('removeFromList'), onclick: async () => { await api('/api/player/idle-remove', { id: m.id }); refresh(); } }, '✕')] });
+    if (m.status === 'error') row.append(el('span', { class: 'chip err', title: m.error || '' }, t('failedShort')));
+    if (m.playing) row.classList.add('mine');
+    ul.append(row);
+  }
+  $('#idleErr').hidden = !L.some(m => m.status === 'error');
+}
+
+const updateStage = createStage($('#stage'), {
+  local: true, dock: $('#dock'), backdrop: $('#backdrop'),
+  onRemove: async id => { await api('/api/remove', { id }); refresh(); },
+});
+const viz = createViz($('#viz'), $('#vizBtn'));
+
+let cartSig = '';
+function renderCarts() {
+  const files = S.jingleFiles || [];
+  const sig = files.map(f => f.src).join('|');
+  if (sig !== cartSig) {
+    cartSig = sig;
+    const box = $('#carts');
+    box.innerHTML = '';
+    if (!files.length) box.append(el('div', { class: 'small' }, t('noJingles')));
+    files.forEach((f, i) => box.append(el('button', { class: 'cart', onclick: () => playCart(f.src), title: f.name },
+      el('span', { class: 'k' }, i < 9 ? String(i + 1) : ''), el('span', { class: 'n' }, f.name.replace(/^[^-]{1,24} - /, '')))));
+  }
+  const nx = S.upcoming[0];
+  $('#nextUp').textContent = nx ? splitTitle(nx.title).title + (nx.user ? ' · ' + nx.user : '') : ((S.idleList || []).length ? t('queueEmpty') + ' · ' + t('tabMixes') : t('queueEmpty'));
+}
+
+function render() {
+  adoptServerLang(S);
+  renderStation(S);
+  $('#onair').classList.toggle('live', !!(track && !air().paused));
+  renderCarts();
+  if (track) syncLive();
+  updateStage({ ...S, playerOnline: true });
+  viz.update(S);
+  renderButtons();
+
+  const up = $('#upcoming');
+  up.innerHTML = '';
+  $('#qCount').textContent = S.upcoming.length ? S.upcoming.length : '';
+  if (!S.upcoming.length) up.append(el('li', { class: 'empty' }, el('b', {}, t('queueEmpty')), (S.idleList || []).length ? t('mixWillPlay') : t('waitingSongs')));
+  for (const p of schedule(S)) {
+    if (p.jingle) { up.append(jingleRow(p.at)); continue; }
+    up.append(songRow(p.q, { time: clock(p.at), actions: [
+      el('button', { class: 'icon del act', title: t('removeFromQueue'), onclick: async () => { await api('/api/remove', { id: p.q.id }); refresh(); } }, '✕')] }));
+  }
+  renderIdle();
+  $('#failedRow').hidden = !S.failed.length;
+  $('#failedTxt').textContent = t('songsFailed', { n: S.failed.length });
+
+  const j = $('#jingles');
+  j.innerHTML = '';
+  if (!S.jingles.length) j.append(el('span', { class: 'small' }, t('noJingles')));
+  for (const n of S.jingles) j.append(el('span', { class: 'chip' }, '♪ ' + n));
+  $('#links').innerHTML = '';
+  for (const l of S.links || []) $('#links').append(el('code', {}, l));
+  if (!settingsLoaded) {
+    const f = $('#settings');
+    for (const k of ['jingleEvery', 'skipVotes', 'maxPerUser', 'maxMinutes']) f[k].value = S.settings[k];
+    f.idleShuffle.checked = S.settings.idleShuffle;
+    f.idleInterrupt.checked = S.settings.idleInterrupt;
+    f.crossfade.value = S.settings.crossfade;
+    f.sweepIntro.checked = S.settings.sweepIntro;
+    f.hourlyId.checked = S.settings.hourlyId;
+    settingsLoaded = true;
+  }
+}
+
+async function refresh() {
+  try { S = await getState(); render(); } catch { }
+}
+refresh();
+setInterval(refresh, 2000);
+</script>
+</body>
+</html>
