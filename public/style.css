@@ -107,6 +107,20 @@ button { cursor: pointer; }
 .sleeve.mine .front .sheen { box-shadow: inset 0 0 0 3px var(--accent); }
 .sleeve.mine .left, .sleeve.mine .right { background: linear-gradient(90deg, #7a2615, #b23a22 50%, #7a2615); }
 
+/* YouTube mode: the video plays on the on-air sleeve (16:9 cropped to the square, like the cover) */
+.sleeve-video {
+  position: absolute; left: 50%; top: 47%; width: var(--w); height: var(--w);
+  margin: calc(var(--w) / -2) 0 0 calc(var(--w) / -2); transform-style: preserve-3d; pointer-events: none;
+  transition: transform .8s cubic-bezier(.2, .8, .2, 1), opacity .6s; visibility: hidden;
+}
+.sleeve-video.on { visibility: visible; }
+.sleeve-video .screen {
+  position: absolute; inset: 0; overflow: hidden; border-radius: 2px; backface-visibility: hidden;
+  transform: translateZ(calc(var(--t) / 2 + 1px));
+}
+.sleeve-video .screen > div { position: absolute; top: 0; height: 100%; width: 177.8%; left: -38.9%; opacity: 0; transition: opacity .5s; }
+.sleeve-video .screen iframe { width: 100%; height: 100%; border: 0; display: block; }
+
 /* vinyl */
 .disc {
   position: absolute; left: 50%; top: 47%; width: calc(var(--w) * .94); height: calc(var(--w) * .94);
@@ -265,6 +279,8 @@ button { cursor: pointer; }
 .form label { font-size: 12.5px; color: var(--mute); display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .form label.check { justify-content: flex-start; color: var(--text); }
 .form input[type=number] { width: 70px; background: var(--glass2); border: 1px solid var(--hair); border-radius: 8px; padding: 6px 8px; text-align: right; }
+.form select { max-width: 190px; background: #1b1b20; color: var(--text); border: 1px solid var(--hair); border-radius: 8px; padding: 6px 8px; }
+.form select:focus { outline: none; border-color: var(--accent); }
 .form input:focus { outline: none; border-color: var(--accent); }
 .inline-add { display: flex; gap: 6px; padding: 6px 10px; }
 .inline-add input { flex: 1; min-width: 0; background: var(--glass2); border: 1px solid var(--hair); border-radius: 10px; padding: 8px 10px; }

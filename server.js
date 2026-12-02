@@ -24,6 +24,9 @@ const DEFAULT_LANG = String(cfg('RADIO_LANG', 'language', 'auto'));  // 'tr', 'e
 const DATA = path.resolve(ROOT, cfg('RADIO_DATA', 'dataDir', 'data'));
 const JINGLES = path.resolve(ROOT, cfg('RADIO_JINGLES', 'jinglesDir', 'jingles'));
 const CACHE_KEEP = Number(cfg('CACHE_KEEP', 'cacheKeep', 400)); // max cached songs on disk
+// 'download': songs are downloaded and played from disk (crossfades, loudness, light show in sync).
+// 'youtube':  nothing is downloaded; the player page plays the YouTube video itself (on the record sleeve).
+const DEFAULT_SOURCE = String(cfg('RADIO_SOURCE', 'source', 'download')) === 'youtube' ? 'youtube' : 'download';
 
 // Find a tool: explicit setting > ./bin/<name> > system PATH.
 function findTool(envName, key, name) {
@@ -110,7 +113,11 @@ const DEFAULT_SETTINGS = {
   crossfade: 4,        // seconds of crossfade between songs
   sweepIntro: true,    // play jingles over the next song's intro
   hourlyId: true,      // play a jingle at the top of every hour
+  source: DEFAULT_SOURCE, // 'download' or 'youtube' (see above)
 };
+const streaming = () => state.settings.source === 'youtube';
+// In YouTube mode a song is playable as soon as it is queued; nothing waits for a download.
+const playable = q => q.status === 'ready' || (streaming() && q.status !== 'error');
 
 let state = {
   settings: { ...DEFAULT_SETTINGS },
@@ -319,6 +326,7 @@ async function download(item) {
 }
 
 function pumpDownloads() {
+  if (streaming()) return;
   while (downloading < MAX_DL) {
     const next = fairOrder().find(q => q.status === 'pending') || state.idleList.find(q => q.status === 'pending');
     if (!next) return;
@@ -392,6 +400,11 @@ function fairOrder() {
   return out;
 }
 
+// Where the player gets a song: the downloaded file, or (YouTube mode) the video itself.
+function media(vid) {
+  return streaming() ? { yt: vid } : { src: '/media/' + vid + '.m4a' };
+}
+
 function pickNext(prevKind) {
   const s = state.settings;
   const wantJingle = jingles.length && (state.forceJingle ||
@@ -406,16 +419,16 @@ function pickNext(prevKind) {
   }
 
   // If the next person's song is still downloading, take the next ready one.
-  const next = fairOrder().find(q => q.status === 'ready');
+  const next = fairOrder().find(playable);
   if (next) {
     state.queue = state.queue.filter(q => q.id !== next.id);
     state.lastPlayed[next.user] = Date.now();
     state.songsSinceJingle++;
-    return { ...next, kind: 'song', src: '/media/' + next.file };
+    return { ...next, kind: 'song', ...media(next.vid) };
   }
 
   // Queue empty: loop the idle mixes (an interrupted mix resumes first).
-  const ready = state.idleList.filter(m => m.status === 'ready');
+  const ready = state.idleList.filter(playable);
   if (ready.length) {
     let m = ready.find(x => x.resumeAt > 0);
     if (!m) {
@@ -425,19 +438,19 @@ function pickNext(prevKind) {
     state.lastIdleId = m.id;
     state.songsSinceJingle++;
     return { id: crypto.randomUUID(), kind: 'idle', mix: true, idleId: m.id, vid: m.vid, title: m.title, duration: m.duration,
-      user: '', src: '/media/' + m.file, startAt: m.resumeAt || 0 };
+      user: '', ...media(m.vid), startAt: m.resumeAt || 0 };
   }
 
   // No mixes: shuffle something from history.
   if (s.idleShuffle && !state.queue.some(q => q.status !== 'error')) {
     const recent = new Set(state.history.slice(0, 15).map(h => h.vid));
-    const pool = state.history.filter(h => h.vid && !recent.has(h.vid) && fs.existsSync(cached(h.vid)));
+    const pool = state.history.filter(h => h.vid && !recent.has(h.vid) && (streaming() || fs.existsSync(cached(h.vid))));
     const uniq = [...new Map(pool.map(h => [h.vid, h])).values()];
     if (uniq.length) {
       const h = uniq[Math.floor(Math.random() * uniq.length)];
       state.songsSinceJingle++;
       return { id: crypto.randomUUID(), kind: 'idle', vid: h.vid, title: h.title, duration: h.duration,
-        user: h.user, src: '/media/' + h.vid + '.m4a' };
+        user: h.user, ...media(h.vid) };
     }
   }
   return null;
@@ -464,14 +477,14 @@ function publicState(req) {
   if (jingles.length && s.jingleEvery > 0) jingleIn = state.forceJingle ? 0 : Math.max(0, s.jingleEvery - state.songsSinceJingle);
   return {
     now: current && {
-      id: current.id, kind: current.kind, mix: !!current.mix, vid: current.vid, title: current.title, user: current.user,
-      envKey: current.vid || (current.kind === 'jingle' ? jingleEnvKey(current.src.split('/').pop()) : null),
+      id: current.id, kind: current.kind, mix: !!current.mix, vid: current.vid, yt: !!current.yt, title: current.title, user: current.user,
+      envKey: (current.vid && !current.yt && current.vid) || (current.kind === 'jingle' ? jingleEnvKey(current.src.split('/').pop()) : null),
       duration: player.dur || current.duration, pos: player.pos, paused: player.paused,
       votes: current.votes ? current.votes.size : 0,
       voters: current.votes ? [...current.votes] : [],
     },
     playerOnline: Date.now() - player.seen < 6000,
-    upcoming: order.map(q => ({ id: q.id, vid: q.vid, title: q.title, duration: q.duration, user: q.user, status: q.status })),
+    upcoming: order.map(q => ({ id: q.id, vid: q.vid, title: q.title, duration: q.duration, user: q.user, status: playable(q) ? 'ready' : q.status })),
     failed: state.queue.filter(q => q.status === 'error').map(q => ({ id: q.id, title: q.title, user: q.user, error: q.error })),
     station: {
       name: STATION_NAME || msg(req, 'defaultStation'),
@@ -481,7 +494,7 @@ function publicState(req) {
     },
     history: state.history.slice(0, 20),
     idleList: state.idleList.map(m => ({ id: m.id, vid: m.vid, title: m.title, duration: m.duration,
-      status: m.status, error: m.error, resumeAt: m.resumeAt, playing: !!(current && current.idleId === m.id) })),
+      status: playable(m) ? 'ready' : m.status, error: m.error, resumeAt: m.resumeAt, playing: !!(current && current.idleId === m.id) })),
     today: (() => {
       const mid = new Date(); mid.setHours(0, 0, 0, 0);
       const c = {};
@@ -544,7 +557,7 @@ function enqueue(req, user, entries) {
     if (e.duration && e.duration > s.maxMinutes * 60) { tooLong++; continue; }
     if (queued.has(e.vid)) { dup++; continue; }
     queued.add(e.vid);
-    state.queue.push({ id: crypto.randomUUID(), vid: e.vid, title: e.title, duration: e.duration, user, addedAt: Date.now() + added, status: 'pending' });
+    state.queue.push({ id: crypto.randomUUID(), vid: e.vid, title: e.title, duration: e.duration, user, addedAt: Date.now() + added, status: streaming() ? 'ready' : 'pending' });
     added++; room--;
   }
   save(); pumpDownloads();
@@ -648,18 +661,19 @@ const server = http.createServer(async (req, res) => {
         const n = pickNext(prevKind);
         if (n) { current = { ...n, votes: new Set(), startedAt: Date.now() }; player.pos = n.startAt || 0; player.dur = n.duration || 0; }
         // Older downloads may lack a rhythm map: wait briefly so silent edges can be skipped.
-        if (current && current.vid && !fs.existsSync(envPath(current.vid)) && fs.existsSync(cached(current.vid))) {
+        if (current && current.vid && !current.yt && !fs.existsSync(envPath(current.vid)) && fs.existsSync(cached(current.vid))) {
           await Promise.race([analyze(cached(current.vid), current.vid), new Promise(r => setTimeout(r, 3000))]);
         }
         save(); pumpDownloads(); trimCache();
-        return send(res, 200, { track: current && { id: current.id, title: current.title, user: current.user, kind: current.kind, src: current.src, startAt: current.startAt || 0,
-          ...(current.vid ? cuePoints(current.vid) : current.kind === 'jingle' ? cuePoints(jingleEnvKey(current.src.split('/').pop())) : {}) } });
+        return send(res, 200, { track: current && { id: current.id, title: current.title, user: current.user, kind: current.kind, src: current.src, yt: current.yt, startAt: current.startAt || 0,
+          // A downloaded file's silent edges do not match the YouTube video, so YouTube mode skips them.
+          ...(current.yt ? {} : current.vid ? cuePoints(current.vid) : current.kind === 'jingle' ? cuePoints(jingleEnvKey(current.src.split('/').pop())) : {}) } });
       }
       if (p === '/api/player/progress') {
         player = { ...player, pos: Number(b.pos) || 0, dur: Number(b.dur) || player.dur, paused: !!b.paused,
           volume: Number.isFinite(+b.volume) ? +b.volume : player.volume, seen: Date.now() };
         if (current && current.kind === 'idle' && state.settings.idleInterrupt && current.id === b.id &&
-            fairOrder().some(q => q.status === 'ready')) skipRequested = true;
+            fairOrder().some(playable)) skipRequested = true;
         const skip = skipRequested && current && current.id === b.id;
         return send(res, 200, { skip, current: current && current.id });
       }
@@ -673,7 +687,7 @@ const server = http.createServer(async (req, res) => {
         for (const e of entries.slice(0, 50)) {
           if (have.has(e.vid) || (e.duration && e.duration > 6 * 3600)) continue;
           have.add(e.vid);
-          state.idleList.push({ id: crypto.randomUUID(), ...e, status: 'pending', resumeAt: 0 });
+          state.idleList.push({ id: crypto.randomUUID(), ...e, status: streaming() ? 'ready' : 'pending', resumeAt: 0 });
           added++;
         }
         save(); pumpDownloads();
@@ -704,7 +718,12 @@ const server = http.createServer(async (req, res) => {
         const num = (k, lo, hi) => { if (b[k] !== undefined && Number.isFinite(+b[k])) s[k] = Math.min(hi, Math.max(lo, Math.round(+b[k]))); };
         num('crossfade', 0, 10); num('jingleEvery', 0, 50); num('skipVotes', 1, 50); num('maxPerUser', 1, 200); num('maxMinutes', 1, 180);
         for (const k of ['sweepIntro', 'hourlyId', 'idleShuffle', 'idleInterrupt']) if (b[k] !== undefined) s[k] = !!b[k];
-        save();
+        if (b.source === 'youtube' || b.source === 'download') {
+          s.source = b.source;
+          // Back to downloads: fetch whatever is queued that was never downloaded.
+          if (!streaming()) for (const q of [...state.queue, ...state.idleList]) if (q.status === 'ready' && !fs.existsSync(cached(q.vid))) q.status = 'pending';
+        }
+        save(); pumpDownloads();
         return send(res, 200, { settings: s });
       }
     }

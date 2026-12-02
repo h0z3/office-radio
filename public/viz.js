@@ -72,6 +72,10 @@ function createViz(canvas, button) {
     if (playing && env) {
       const p = livePos();
       b = sample(env.bass, p); h = sample(env.high, p); a = sample(env.rms, p);
+    } else if (playing && S.now.yt) {
+      // YouTube mode has no rhythm map: a steady pulse instead (not synced to the beat)
+      const k = Math.exp(-((t * 2) % 1) * 5);
+      b = 0.22 + 0.3 * k; h = 0.1 + 0.25 * Math.max(0, Math.sin(t * 7.3)) ** 8; a = 0.3 + 0.08 * Math.sin(t * 0.9);
     } else {
       b = 0.12 + Math.sin(t * 0.8) * 0.05;
     }

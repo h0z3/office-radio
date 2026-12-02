@@ -8,6 +8,7 @@ function createStage(root, { onSkip, onRemove, onReadd, getMe, local, dock, back
     <section class="stage">
       <div class="shelf" tabindex="0" aria-label="${t('shelfAria')}">
         <div class="disc"><div class="spin"><div class="lbl"></div></div></div>
+        <div class="sleeve-video"><div class="screen"></div></div>
       </div>
       <div class="focus"></div>
     </section>`;
@@ -21,7 +22,8 @@ function createStage(root, { onSkip, onRemove, onReadd, getMe, local, dock, back
         <div class="offline" hidden>${t('playerOff')}</div>
       </div>`);
   const q = s => root.querySelector(s) || dockEl.querySelector(s);
-  const shelf = q('.shelf'), disc = q('.disc');
+  const shelf = q('.shelf'), disc = q('.disc'), video = q('.sleeve-video');
+  let videoOn = false; // YouTube mode: the video plays on the sleeve that is on air
   const nodes = new Map();
   let items = [], nowIdx = 0, offset = 0, idleTimer = null, S = null, bg = null;
   if (onSkip) q('.vote').onclick = onSkip;
@@ -94,6 +96,10 @@ function createStage(root, { onSkip, onRemove, onReadd, getMe, local, dock, back
       n.classList.toggle('center', d === 0);
     });
     disc.classList.toggle('out', !!discOut);
+    // the video screen rides along with the on-air sleeve
+    const nowNode = cur && cur.kind === 'now' ? nodes.get(cur.key) : null;
+    if (nowNode) { video.style.transform = nowNode.style.transform; video.style.opacity = nowNode.style.opacity; }
+    video.classList.toggle('on', !!(videoOn && nowNode));
     disc.classList.toggle('spinning', !!(discOut && S && S.now && !S.now.paused && (local || S.playerOnline)));
   }
 
@@ -133,7 +139,7 @@ function createStage(root, { onSkip, onRemove, onReadd, getMe, local, dock, back
   addEventListener('resize', () => layout());
   if (window.ResizeObserver) new ResizeObserver(() => layout()).observe(root);
 
-  return function update(state) {
+  function update(state) {
     S = state;
     const n = S.now;
     const me = getMe ? getMe() : '';
@@ -214,5 +220,8 @@ function createStage(root, { onSkip, onRemove, onReadd, getMe, local, dock, back
     q('.offline').hidden = local || S.playerOnline;
     q('.offline').title = t('playerOffTitle');
     tick();
-  };
+  }
+  update.screen = q('.sleeve-video .screen');
+  update.setVideo = on => { if (on !== videoOn) { videoOn = on; layout(); } };
+  return update;
 }

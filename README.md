@@ -51,6 +51,23 @@ longest ago always goes next, so adding fifteen songs does not block the queue.
 - Talk button that ducks the music for an announcement
 - Idle mixes: long mixes loop while nobody requests anything; a request fades the mix out, and it resumes where it stopped
 - Dead-air watchdog, settings, yt-dlp self-update
+- Optional **YouTube player mode**: no downloads — the music video plays right on the record sleeve
+
+## Two ways to play: downloads or the YouTube player
+
+Pick one on the player page (**Settings → Play songs from**), or set `"source"` in `config.json`.
+You can switch at any time; the song on air finishes the way it started.
+
+| | **Downloads** (default) | **YouTube player** |
+|---|---|---|
+| How | yt-dlp saves each song's audio, the player plays the file | Nothing is downloaded; the official YouTube embed plays the video **on the record sleeve** |
+| Sound | Even loudness, smooth crossfades, silent intros/outros trimmed | Crossfades between two YouTube players; YouTube's own loudness |
+| Light show | Follows the beat (rhythm map) | A steady pulse (no audio to analyze) |
+| New requests | Play once downloaded (usually seconds) | Can play right away |
+| Listeners' pages | Cover art on the sleeve | The video, muted and in sync (each person can turn it off) |
+| Caveats | Downloading may conflict with YouTube's Terms of Service | Needs internet on every computer; YouTube may show ads; some videos do not allow embedding and are skipped |
+
+yt-dlp is still used in YouTube mode, but only to read titles and search — no audio is downloaded.
 
 ## Screenshots
 
@@ -111,6 +128,7 @@ Copy `config.example.json` to `config.json` and edit, or use environment variabl
 | `port` | `PORT` | `3240` | |
 | `dataDir` | `RADIO_DATA` | `data` | Queue, history and the audio cache |
 | `jinglesDir` | `RADIO_JINGLES` | `jingles` | Put your jingles here |
+| `source` | `RADIO_SOURCE` | `download` | `download` or `youtube` — see [Two ways to play](#two-ways-to-play-downloads-or-the-youtube-player); changeable on the player page |
 | `cacheKeep` | `CACHE_KEEP` | `400` | Songs kept on disk |
 | `ytdlp` / `ffmpeg` | `YTDLP` / `FFMPEG` | `./bin`, then PATH | Paths to the tools |
 
@@ -138,13 +156,15 @@ No jingles ship with the project; record your own. See [jingles/README.md](jingl
 - Each downloaded track gets a small **rhythm map** (bass / treble / level, 10× per second). It drives
   the light show on every listener's page and lets the player skip silent intros and outros.
 - Songs are downloaded as soon as they are queued (two at a time), so they are ready when their turn comes.
+- In YouTube mode the player page plays songs on two embedded YouTube players (`public/yt.js`) instead
+  of `<audio>` decks, and every listener's page shows a muted copy of the video kept in step with the radio.
 
 ## Good to know
 
 - **Do not put office-radio behind a reverse proxy.** The player and admin API trust requests from
   `localhost`; through a proxy every request would look local.
-- Downloading from YouTube may conflict with YouTube's Terms of Service. You are responsible for how
-  you use this software.
+- Downloading from YouTube may conflict with YouTube's Terms of Service; the YouTube player mode avoids
+  downloading. You are responsible for how you use this software.
 - Playing music in a workplace may require a public performance license in your country.
 - When YouTube changes something and downloads start failing, press **Update yt-dlp** on the player page.
 

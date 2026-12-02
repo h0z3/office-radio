@@ -1,6 +1,7 @@
 {
   "stationName": "Office Radio",
   "language": "auto",
+  "source": "download",
   "port": 3240,
   "dataDir": "data",
   "jinglesDir": "jingles",

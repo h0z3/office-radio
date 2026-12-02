@@ -17,6 +17,7 @@
     <span class="onair" id="onair">ON AIR</span>
     <div class="station" id="station" data-i18n-title="stationTitle"></div>
     <span class="spacer"></span>
+    <button class="me" id="videoBtn" data-i18n-title="videoTitle" hidden></button>
     <button class="me" id="vizBtn" data-i18n-title="lightsTitle"></button>
     <button class="me" id="langBtn"></button>
     <button class="me" id="meBtn" data-i18n-title="changeName"></button>
@@ -73,6 +74,7 @@
 <script src="/static/common.js"></script>
 <script src="/static/stage.js"></script>
 <script src="/static/viz.js"></script>
+<script src="/static/yt.js"></script>
 <script>
 let me = localStorage.getItem('radio-name') || '';
 let S = null;
@@ -192,6 +194,44 @@ const updateStage = createStage($('#stage'), {
 });
 const viz = createViz($('#viz'), $('#vizBtn'));
 
+// YouTube mode: a muted copy of the video plays on the on-air sleeve, kept in step with
+// the radio. Each person can turn it off (it streams video on every computer).
+const VKEY = 'radio-video';
+let videoPref = localStorage.getItem(VKEY) !== '0';
+let mirror = null, mirrorBusy = false, badVid = null;
+function paintVideoBtn() {
+  const b = $('#videoBtn');
+  b.hidden = !(S && S.settings.source === 'youtube');
+  b.textContent = (videoPref ? '▶ ' : '▷ ') + t(videoPref ? 'videoOn' : 'videoOff');
+  b.classList.toggle('lit', videoPref);
+}
+$('#videoBtn').onclick = () => { videoPref = !videoPref; localStorage.setItem(VKEY, videoPref ? '1' : '0'); paintVideoBtn(); syncMirror(); };
+async function syncMirror() {
+  if (mirrorBusy) return;
+  const n = S && S.now;
+  const want = !!(videoPref && n && n.yt && n.vid && n.vid !== badVid && S.playerOnline && $('#gate').hidden);
+  updateStage.setVideo(want);
+  if (!want) { if (mirror && mirror.vid) mirror.stop(); return; }
+  mirrorBusy = true;
+  try {
+    if (!mirror) {
+      mirror = new YTDeck(updateStage.screen.appendChild(document.createElement('div')), { muted: true });
+      mirror.onerror = () => { badVid = mirror.vid; mirror.stop(); updateStage.setVideo(false); };
+    }
+    await mirror.init();
+    const pos = livePos();
+    if (mirror.vid !== n.vid) mirror.load(n.vid, pos);
+    else if (n.paused) { if (mirror.state === 1) mirror.pause(); }
+    else {
+      if (mirror.state === 2) mirror.play();
+      else mirror.kick();
+      if (mirror.state === 1 && Math.abs(mirror.currentTime - pos) > 2.5) mirror.currentTime = pos;
+    }
+  } catch { updateStage.setVideo(false); }
+  finally { mirrorBusy = false; }
+}
+setInterval(() => { if (mirror) { const o = mirror.vid && [1, 2, 3].includes(mirror.state) ? '1' : '0'; if (mirror.holder.style.opacity !== o) mirror.holder.style.opacity = o; } }, 250);
+
 function render() {
   if (!S) return;
   adoptServerLang(S);
@@ -202,6 +242,8 @@ function render() {
   $('#meBtn').append(avatar(me || '?'), me || t('yourName'));
   $('#onair').classList.toggle('live', !!(S.now && !S.now.paused && S.playerOnline));
   updateStage(S);
+  paintVideoBtn();
+  syncMirror();
 
   // up next
   const plan = schedule(S);

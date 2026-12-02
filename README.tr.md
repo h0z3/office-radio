@@ -50,6 +50,23 @@ yani biri on beş şarkı eklese de sıra kilitlenmez.
 - Anons için müziği kısan Konuş düğmesi
 - Boşta mix: kimse istek atmadığında uzun mix'ler döner; istek gelince mix kısılır, sonra kaldığı yerden sürer
 - Ölü hava bekçisi, ayarlar, yt-dlp güncelleme
+- İsteğe bağlı **YouTube oynatıcısı modu**: indirme yok, klip doğrudan plak kapağında çalar
+
+## İki çalma yolu: indirerek ya da YouTube oynatıcısıyla
+
+Çalar sayfasında **Ayarlar → Şarkılar nereden çalsın** ile seç ya da `config.json` içinde `"source"` ayarla.
+İstediğin an değiştirebilirsin; çalan şarkı başladığı gibi biter.
+
+| | **İndirerek** (varsayılan) | **YouTube oynatıcısı** |
+|---|---|---|
+| Nasıl | yt-dlp şarkının sesini kaydeder, çalar dosyayı çalar | Hiçbir şey indirilmez; resmi YouTube oynatıcısı klibi **plak kapağında** çalar |
+| Ses | Eşit ses seviyesi, yumuşak geçiş, sessiz baş/sonlar atlanır | İki YouTube oynatıcısı arasında geçiş; ses seviyesi YouTube'un |
+| Işık oyunu | Ritme göre (ritim haritası) | Düzenli bir nabız (analiz edilecek ses yok) |
+| Yeni istekler | İnince çalar (genelde saniyeler) | Hemen çalabilir |
+| Dinleyici sayfası | Kapakta albüm görseli | Klip, sessiz ve senkron (herkes kapatabilir) |
+| Dikkat | İndirmek YouTube kullanım şartlarıyla çelişebilir | Her bilgisayarda internet gerekir; YouTube reklam gösterebilir; dışarıda oynatılmasına izin verilmeyen videolar geçilir |
+
+YouTube modunda yt-dlp yalnız başlıkları okumak ve arama için kullanılır; ses indirilmez.
 
 ## Ekran görüntüleri
 
@@ -98,7 +115,7 @@ güvenlik duvarında portu **yalnız yerel ağa** açar ve masaüstüne kısayol
 
 - office-radio'yu ters vekil sunucunun (reverse proxy) arkasına koyma: çalar ve yönetim uçları
   `localhost`'a güvenir.
-- YouTube'dan indirmek YouTube'un kullanım şartlarıyla çelişebilir; kullanım sorumluluğu sana ait.
+- YouTube'dan indirmek YouTube'un kullanım şartlarıyla çelişebilir; YouTube oynatıcısı modu indirme yapmaz. Kullanım sorumluluğu sana ait.
 - İş yerinde müzik yayını için ülkendeki telif kuruluşlarından lisans gerekebilir (Türkiye'de MESAM/MSG).
 
 ## Emeği geçenler

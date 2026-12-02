@@ -67,6 +67,13 @@
 
         <div class="sub" data-i18n="broadcast"></div>
         <form class="form" id="settings">
+          <label><span data-i18n="setSource"></span>
+            <select name="source">
+              <option value="download" data-i18n="sourceDownload"></option>
+              <option value="youtube" data-i18n="sourceYouTube"></option>
+            </select>
+          </label>
+          <div class="hint" data-i18n="sourceHint"></div>
           <label><span data-i18n="setCrossfade"></span><input type="number" name="crossfade" min="0" max="10"></label>
           <label class="check"><input type="checkbox" name="sweepIntro"> <span data-i18n="setSweep"></span></label>
           <label class="check"><input type="checkbox" name="hourlyId"> <span data-i18n="setHourly"></span></label>
@@ -111,15 +118,30 @@
 <script src="/static/common.js"></script>
 <script src="/static/stage.js"></script>
 <script src="/static/viz.js"></script>
+<script src="/static/yt.js"></script>
 <script>
-// ================= playout engine: two decks (for crossfades) + a cart deck =================
+// ================= playout engine: two decks per source (for crossfades) + a cart deck =================
+// Downloaded songs and jingles play on <audio> decks; in YouTube mode songs play on
+// embedded YouTube players (YTDeck, same interface) shown on the on-air sleeve.
 applyI18n();
 langSwitch();
-const decks = [new Audio(), new Audio()];
-decks.forEach(d => { d.preload = 'auto'; d._g = 0; d._t = 0; d._rate = 0; });
+const audioDecks = [new Audio(), new Audio()];
+audioDecks.forEach(d => { d.preload = 'auto'; d._g = 0; d._t = 0; d._rate = 0; });
+let ytDecks = null;
+const decks = [...audioDecks];
 const cartA = new Audio(); cartA.preload = 'auto';
-let onAir = 0;
-const air = () => decks[onAir];
+let airDeck = audioDecks[0];
+const air = () => airDeck;
+async function getYTDecks() {
+  if (!ytDecks) {
+    const list = [0, 1].map(() => new YTDeck(updateStage.screen.appendChild(document.createElement('div'))));
+    list.forEach(wire);
+    ytDecks = list;
+    decks.push(...list);
+  }
+  await Promise.all(ytDecks.map(d => d.init()));
+  return ytDecks;
+}
 let S = null, track = null, busy = false, started = false, settingsLoaded = false, userPaused = false, talk = false, duck = 1;
 
 let vol = Number(localStorage.getItem('radio-volume') ?? 70);
@@ -146,13 +168,18 @@ function syncLive() {
   Object.assign(live, { pos: d.currentTime || 0, dur: d._end || (isFinite(d.duration) ? d.duration : 0),
     at: performance.now(), paused: d.paused, id: track && track.id });
 }
-decks.forEach(d => {
+function wire(d) {
   d.addEventListener('timeupdate', () => { if (d === air()) syncLive(); });
   d.addEventListener('play', () => { syncLive(); renderButtons(); });
   d.addEventListener('pause', () => { syncLive(); renderButtons(); });
   d.onended = () => { if (d === air() && !busy) next('end'); };
-  d.onerror = () => { if (d === air() && track) { toast(t('fileFailed'), 'err'); setTimeout(() => next('skip'), 800); } };
-});
+  d.onerror = code => {
+    if (d !== air() || !track) return;
+    toast(d.isYT ? (YT_BLOCKED.has(code) ? t('ytBlocked') : t('ytFailed', { n: code })) : t('fileFailed'), 'err');
+    setTimeout(() => next('skip', 'error ' + code), 800);
+  };
+}
+audioDecks.forEach(wire);
 
 function playCart(src) {
   cartA.src = src;
@@ -170,13 +197,15 @@ setInterval(() => {
       const st = d._rate === Infinity ? 1 : d._rate * dt;
       d._g = d._g < d._t ? Math.min(d._t, d._g + st) : Math.max(d._t, d._g - st);
     }
-    if (d._g === 0 && d._t === 0 && d._stop && !d.paused) { d.pause(); d._stop = false; }
+    if (d._g === 0 && d._t === 0 && d._stop) { if (d.isYT) d.stop(); else if (!d.paused) d.pause(); d._stop = false; }
+    if (d.isYT) { const o = d.vid && [1, 2, 3].includes(d.state) && (d === air() || d._g > 0) ? String(Math.min(1, d._g * 1.5)) : '0'; if (d.holder.style.opacity !== o) d.holder.style.opacity = o; }
   }
   const target = talk ? 0.18 : (!cartA.paused ? 0.32 : 1);
   duck += (target - duck) * Math.min(1, dt * (target < duck ? 9 : 2.2));
   const m = (vol / 100) ** 2;
   for (const d of decks) d.volume = Math.max(0, Math.min(1, m * d._g * duck));
   cartA.volume = m;
+  if (started && !userPaused && air().isYT) air().kick();
   checkTransition();
   watchdog(now);
   hourly();
@@ -202,7 +231,7 @@ function watchdog(now) {
   const p = air().currentTime;
   if (Math.abs(p - lastPos) > 0.01) { lastPos = p; stallSince = now; return; }
   if (!stallSince) stallSince = now;
-  if (now - stallSince > 8000) { stallSince = 0; toast(t('deadAir'), 'err'); next('skip'); }
+  if (now - stallSince > (air().isYT ? 45000 : 8000)) { stallSince = 0; toast(t('deadAir'), 'err'); next('skip', 'dead air'); }
 }
 
 // Top-of-the-hour station ID
@@ -220,14 +249,16 @@ function hourly() {
 
 function load(d, trk) {
   const st = trk.startAt || trk.cueIn || 0;
-  d.src = trk.src + (st ? '#t=' + st : '');
+  if (d.isYT) d.load(trk.yt, st);
+  else d.src = trk.src + (st ? '#t=' + st : '');
   d._end = trk.cueOut || null;
 }
 
 let retryTimer = null;
 // mode: 'end' (natural end), 'xfade' (crossfade), 'skip' (quick fade and skip)
-async function next(mode = 'end') {
+async function next(mode = 'end', why = '') {
   if (busy) return;
+  console.info('[radio]', new Date().toLocaleTimeString(), 'next:', mode, why, '| was:', track && track.title);
   busy = true;
   clearTimeout(retryTimer);
   try {
@@ -245,14 +276,21 @@ async function next(mode = 'end') {
     const fade = mode === 'skip' ? 0.9 : mode === 'xfade' ? ((trk && trk.kind === 'jingle') || prevKind === 'jingle' ? Math.min(xf, 1) : xf) : 0;
     if (!old.paused) { ramp(old, 0, mode === 'end' ? 0.05 : fade); old._stop = true; }
     if (trk) {
-      const nd = decks[1 - onAir];
+      let pool = audioDecks;
+      if (trk.yt) {
+        try { pool = await getYTDecks(); }
+        catch { toast(t('ytUnreachable'), 'err'); track = null; retryTimer = setTimeout(() => next('skip'), 5000); return; }
+      }
+      const nd = pool.find(d => d !== old);
       load(nd, trk);
       nd._g = fade > 0.05 ? 0 : 1;
       ramp(nd, 1, fade);
-      onAir = 1 - onAir;
+      airDeck = nd;
+      updateStage.setVideo(!!trk.yt);
       if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: trk.title, artist: trk.user });
       await nd.play().catch(e => toast(t('playFailed', { e: e.message }), 'err'));
     } else {
+      updateStage.setVideo(false);
       retryTimer = setTimeout(() => next(), 3000);
     }
   } catch (e) {
@@ -270,8 +308,8 @@ async function report() {
       paused: d.paused && !!track, volume: vol,
     });
     if (busy || !sent || !track || track.id !== sent) return; // the track changed meanwhile
-    if (r.skip) next('skip');
-    else if (r.current !== sent) next(); // the server restarted
+    if (r.skip) next('skip', 'server');
+    else if (r.current !== sent) next('end', 'server restarted');
   } catch { /* the server may be restarting */ }
 }
 setInterval(report, 1000);
@@ -319,6 +357,7 @@ $('#settings').onsubmit = async e => {
   body.crossfade = f.crossfade.value;
   body.sweepIntro = f.sweepIntro.checked;
   body.hourlyId = f.hourlyId.checked;
+  body.source = f.source.value;
   try { await api('/api/settings', body); toast(t('settingsSaved'), 'ok'); refresh(); } catch (err) { toast(err.message, 'err'); }
 };
 
@@ -413,6 +452,7 @@ function render() {
     f.crossfade.value = S.settings.crossfade;
     f.sweepIntro.checked = S.settings.sweepIntro;
     f.hourlyId.checked = S.settings.hourlyId;
+    f.source.value = S.settings.source || 'download';
     settingsLoaded = true;
   }
 }
